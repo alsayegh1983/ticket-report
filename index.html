@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Service Desk Ticket Closures — 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" onerror="this.dataset.failed=1"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js" onerror="this.dataset.failed=1"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" onerror="this.dataset.failed=1"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" onerror="this.dataset.failed=1"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" onerror="this.dataset.failed=1"></script>
+<style>
+  :root{
+    --navy:#0A2240;
+    --navy-deep:#061730;
+    --steel:#5C84AC;
+    --amber:#D9A441;
+    --amber-deep:#B9842C;
+    --ink:#1B1F26;
+    --grey:#6B7280;
+    --line:#E4E8ED;
+    --bg:#EEF1F5;
+    --card:#FFFFFF;
+    --good:#2E7D5B;
+    --bad:#B3261E;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Inter',Arial,Helvetica,sans-serif;
+    background:var(--bg);
+    color:var(--ink);
+  }
+  .toolbar{
+    background:#fff;
+    border-bottom:1px solid var(--line);
+    padding:14px 24px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:10px;
+  }
+  .toolbar .left{ font-size:13px; color:var(--grey); font-weight:500; }
+  .upload-row{ display:flex; gap:10px; align-items:center; }
+  .btn{
+    background:var(--navy);
+    color:#fff;
+    border:none;
+    padding:9px 16px;
+    border-radius:6px;
+    font-size:13px;
+    font-weight:600;
+    cursor:pointer;
+    transition:background .15s ease;
+    font-family:'Inter',sans-serif;
+  }
+  .btn:hover{background:var(--navy-deep);}
+  .btn.secondary{ background:#fff; color:var(--navy); border:1px solid var(--navy); }
+  .btn.secondary:hover{background:#EEF3F8;}
+  .btn:disabled{opacity:.45;cursor:not-allowed;}
+  input[type=file]{display:none;}
+  .filename{ font-size:12px; color:var(--grey); }
+
+  .stage{ max-width:880px; margin:32px auto 60px; padding:0 20px; }
+
+  .report{
+    background:var(--card);
+    border-radius:14px;
+    overflow:hidden;
+    box-shadow:0 8px 28px rgba(10,34,64,.12);
+  }
+  .report-header{
+    background:linear-gradient(160deg, var(--navy) 0%, var(--navy-deep) 100%);
+    color:#fff;
+    padding:34px 38px 30px;
+    position:relative;
+  }
+  .report-header::after{
+    content:"";
+    position:absolute;
+    right:-40px; top:-60px;
+    width:220px; height:220px;
+    border-radius:50%;
+    background:radial-gradient(circle, rgba(217,164,65,0.16), transparent 70%);
+  }
+  .org-label{
+    font-size:12px;
+    letter-spacing:1.2px;
+    text-transform:uppercase;
+    color:#C9D6E5;
+    font-weight:700;
+    margin-bottom:6px;
+    text-align:center;
+    line-height:1.6;
+  }
+  .eyebrow{
+    font-size:11.5px;
+    letter-spacing:1.6px;
+    text-transform:uppercase;
+    color:var(--amber);
+    font-weight:700;
+    margin-bottom:10px;
+  }
+  .headline{
+    font-family:'Source Serif 4', Georgia, serif;
+    font-weight:700;
+    font-size:38px;
+    line-height:1.15;
+    margin:0;
+    letter-spacing:-.3px;
+  }
+  .headline .accent{ color:var(--amber); }
+  .subline{ margin-top:10px; font-size:14px; color:#C9D6E5; font-weight:400; }
+
+  .kpi-strip{
+    display:flex;
+    border-top:1px solid rgba(255,255,255,.12);
+    margin-top:24px;
+    padding-top:18px;
+  }
+  .kpi{ flex:1; padding-right:18px; }
+  .kpi + .kpi{ border-left:1px solid rgba(255,255,255,.14); padding-left:18px; }
+  .kpi .v{ font-size:22px; font-weight:700; font-family:'Inter',sans-serif; line-height:1.1; }
+  .kpi .v.up{ color:#7FD9A8; }
+  .kpi .v.down{ color:#F09A92; }
+  .kpi .l{ font-size:10.5px; letter-spacing:.6px; text-transform:uppercase; color:#9CB1C8; margin-top:4px; font-weight:600; }
+
+  .chart-panel{ padding:30px 30px 8px; }
+  .chart-panel .panel-title{ font-size:13.5px; font-weight:700; color:var(--navy); text-transform:uppercase; letter-spacing:.5px; margin-bottom:2px; }
+  .chart-panel .panel-sub{ font-size:12px; color:var(--grey); margin-bottom:14px; }
+  .chart-area{ position:relative; height:360px; }
+
+  .cat-row{ display:flex; align-items:center; gap:12px; padding:7px 0; }
+  .cat-name{ flex:0 0 170px; font-size:12.5px; color:var(--ink); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cat-bar-track{ flex:1; height:10px; background:var(--line); border-radius:5px; overflow:hidden; }
+  .cat-bar-fill{ height:100%; border-radius:5px; }
+  .cat-value{ flex:0 0 92px; text-align:right; font-size:12.5px; font-weight:700; color:var(--navy); }
+  .cat-pct{ flex:0 0 44px; text-align:right; font-size:11px; color:var(--grey); }
+
+  .empty{ text-align:center; padding:60px 20px; color:var(--grey); }
+  .empty .ic{ font-size:30px; margin-bottom:10px; }
+  .empty h3{ color:var(--navy); margin:0 0 6px; font-size:15px; font-family:'Inter',sans-serif;}
+  .empty p{ margin:0 auto; font-size:13px; max-width:380px; }
+
+  .report-footer{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding:14px 30px 22px;
+    font-size:11px;
+    color:var(--grey);
+    border-top:1px solid var(--line);
+    flex-wrap:wrap;
+    gap:8px;
+  }
+
+  .export-row{ margin-top:18px; display:flex; gap:10px; justify-content:flex-end; }
+  #status{ font-size:12.5px; color:var(--good); margin-top:8px; min-height:16px; text-align:right; }
+  #status.err{color:var(--bad);}
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <div class="left">Service Desk Ticket Closures — monthly report generator</div>
+  <div class="upload-row">
+    <label class="btn" for="fileInput">Upload File (Excel or PDF)</label>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.pdf">
+    <span class="filename" id="fileName">No file uploaded yet</span>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="report" id="reportCard">
+    <div class="report-header">
+      <div class="org-label" id="orgLabel">IT FMCG MYN<br>Artificial Intelligence ATS Agent</div>
+      <div class="eyebrow">Monthly Performance Report · 2026</div>
+      <h1 class="headline" id="headline">Service Desk <span class="accent">Ticket Closures</span></h1>
+      <div class="subline" id="periodLabel">Upload your monthly file to generate this report</div>
+      <div class="kpi-strip" id="kpiStrip" style="display:none;"></div>
+    </div>
+
+    <div class="chart-panel">
+      <div class="panel-title">Monthly Closures</div>
+      <div class="panel-sub" id="panelSub">Tickets closed per month, 2026</div>
+      <div class="chart-area" id="chartArea">
+        <div class="empty">
+          <div class="ic">📊</div>
+          <h3>No data yet</h3>
+          <p>Click "Upload Excel File" and select your monthly tracking sheet. This report is ready to export as a PNG for your Outlook email.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-panel" id="categoryPanel" style="display:none;">
+      <div class="panel-title">By Service Category</div>
+      <div class="panel-sub">Share of total closed tickets by category</div>
+      <div id="categoryList"></div>
+    </div>
+
+    <div class="report-footer">
+      <span>Auto-generated from monthly service desk export</span>
+      <span id="genTime"></span>
+    </div>
+  </div>
+
+  <div class="export-row" id="exportRow" style="display:none;">
+    <button class="btn secondary" id="copyBtn">Copy Report to Clipboard</button>
+    <button class="btn secondary" id="pdfBtn">Download as PDF</button>
+    <button class="btn" id="downloadBtn">Download PNG for Outlook</button>
+  </div>
+  <div id="status"></div>
+</div>
+
+<script>
+function loadFallback(){
+  return new Promise((resolve) => {
+    let pending = 0;
+    function done(){ pending--; if(pending<=0) resolve(); }
+    if(typeof XLSX === 'undefined'){
+      pending++;
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+      s.onload = done; s.onerror = done;
+      document.head.appendChild(s);
+    }
+    if(typeof Chart === 'undefined'){
+      pending++;
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js';
+      s.onload = done; s.onerror = done;
+      document.head.appendChild(s);
+    }
+    if(typeof pdfjsLib === 'undefined'){
+      pending++;
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+      s.onload = done; s.onerror = done;
+      document.head.appendChild(s);
+    }
+    if(typeof html2canvas === 'undefined'){
+      pending++;
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+      s.onload = done; s.onerror = done;
+      document.head.appendChild(s);
+    }
+    if(typeof window.jspdf === 'undefined'){
+      pending++;
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
+      s.onload = done; s.onerror = done;
+      document.head.appendChild(s);
+    }
+    if(pending === 0) resolve();
+  });
+}
+
+let librariesReady = false;
+
+window.addEventListener('load', async function(){
+  if(typeof XLSX === 'undefined' || typeof Chart === 'undefined' || typeof pdfjsLib === 'undefined'){
+    await loadFallback();
+  }
+  if(typeof XLSX === 'undefined' || typeof Chart === 'undefined' || typeof pdfjsLib === 'undefined'){
+    showStatus('Could not load required libraries. Check your internet connection or network/firewall settings, then reload the page.', true);
+    document.getElementById('fileInput').disabled = true;
+  } else {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    librariesReady = true;
+  }
+});
+
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+let chartInstance = null;
+
+function parseSheet(workbook){
+  const sheetName = workbook.SheetNames[0];
+  const sheet = workbook.Sheets[sheetName];
+  const rows = XLSX.utils.sheet_to_json(sheet, {header:1, defval:null});
+
+  let headerRowIdx = -1, headerRow = null;
+  for(let i=0;i<rows.length;i++){
+    const row = rows[i];
+    if(!row) continue;
+    const matches = row.filter(c => typeof c === 'string' && MONTHS.some(m => c.startsWith(m)) && /20\d\d/.test(c));
+    if(matches.length >= 2){ headerRowIdx = i; headerRow = row; break; }
+  }
+  if(headerRowIdx === -1) throw new Error("Could not find a header row with month labels (e.g. 'Jan 2026').");
+
+  const monthCols = [];
+  headerRow.forEach((cell, idx) => {
+    if(typeof cell === 'string' && MONTHS.some(m => cell.startsWith(m)) && /20\d\d/.test(cell)){
+      monthCols.push({idx, label: cell.trim()});
+    }
+  });
+
+  let dataRow = null;
+  for(let i=headerRowIdx+1;i<rows.length;i++){
+    const row = rows[i];
+    if(!row) continue;
+    const vals = monthCols.map(c => row[c.idx]);
+    if(vals.some(v => typeof v === 'number')){ dataRow = row; break; }
+  }
+  if(!dataRow) throw new Error("Could not find a data row with numeric ticket counts.");
+
+  const labels = [];
+  const values = [];
+  monthCols.forEach(c => {
+    const v = dataRow[c.idx];
+    if(typeof v === 'number'){
+      labels.push(c.label);
+      values.push(v);
+    }
+  });
+
+  const order = labels.map((l,i) => ({l, v: values[i], monthIdx: MONTHS.findIndex(m => l.startsWith(m))}));
+  order.sort((a,b) => a.monthIdx - b.monthIdx);
+
+  return { labels: order.map(o => o.l), values: order.map(o => o.v) };
+}
+
+async function parsePDF(arrayBuffer){
+  const pdf = await pdfjsLib.getDocument({data: arrayBuffer}).promise;
+
+  // Collect text items with position across all pages, in natural reading order
+  // (top to bottom, left to right) — this matches the table's row-by-row text order.
+  let items = [];
+  for(let p = 1; p <= pdf.numPages; p++){
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent();
+    content.items.forEach(it => {
+      const str = it.str.trim();
+      if(str.length === 0) return;
+      items.push({ str, x: it.transform[4], y: it.transform[5], page: p });
+    });
+  }
+  if(items.length === 0) throw new Error("No text found in this PDF — it may be a scanned image.");
+
+  // Sort strictly in reading order: page, then top-to-bottom (y desc), then left-to-right (x asc),
+  // with a tolerance so items on the same visual row don't get reordered by tiny y differences.
+  const Y_TOL = 3;
+  items.sort((a,b) => {
+    if(a.page !== b.page) return a.page - b.page;
+    if(Math.abs(a.y - b.y) > Y_TOL) return b.y - a.y;
+    return a.x - b.x;
+  });
+
+  const monthTokenRe = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?$/i;
+  const yearRe = /^20\d\d$/;
+  const numRe = /^-?\d[\d,]*\.?\d*$/;
+
+  // Merge adjacent "Month" + "Year" tokens (some PDFs split them into separate text items)
+  const tokens = [];
+  for(let i = 0; i < items.length; i++){
+    const cur = items[i];
+    const next = items[i+1];
+    if(monthTokenRe.test(cur.str) && next && yearRe.test(next.str)){
+      tokens.push(`${cur.str.slice(0,3)} ${next.str}`);
+      i++; // skip the year, already consumed
+    } else {
+      tokens.push(cur.str);
+    }
+  }
+
+  // Find header: a run containing 2+ "Mon YYYY" tokens followed (eventually) by "Count"
+  const monthFullRe = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) 20\d\d$/i;
+  let headerStart = -1, monthLabels = [];
+  for(let i = 0; i < tokens.length; i++){
+    if(monthFullRe.test(tokens[i])){
+      const run = [];
+      let j = i;
+      while(j < tokens.length && monthFullRe.test(tokens[j])){ run.push(tokens[j]); j++; }
+      if(run.length >= 2){ headerStart = i; monthLabels = run; break; }
+    }
+  }
+  if(headerStart === -1) throw new Error("Could not find a header row with month labels (e.g. 'Jan 2026') in this PDF.");
+
+  const numMonths = monthLabels.length;
+  // Skip past header and the "Count" header token, if present, to reach the data section
+  let pos = headerStart + numMonths;
+  if(pos < tokens.length && /^count$/i.test(tokens[pos])) pos++;
+
+  // Walk remaining tokens: accumulate text as the current row's label, and when a run of
+  // numMonths or numMonths+1 consecutive numeric tokens appears, treat it as that row's data.
+  const categoryRows = [];
+  let totalsRow = null;
+  let pendingLabel = '';
+
+  while(pos < tokens.length){
+    const tok = tokens[pos];
+    if(numRe.test(tok)){
+      // collect the consecutive numeric run starting here
+      const run = [];
+      let j = pos;
+      while(j < tokens.length && numRe.test(tokens[j])){ run.push(tokens[j]); j++; }
+
+      if(run.length >= numMonths){
+        const byMonth = run.slice(0, numMonths).map(v => parseFloat(v.replace(/,/g,'')));
+        const countVal = run.length > numMonths ? parseFloat(run[numMonths].replace(/,/g,'')) : null;
+        const label = pendingLabel.trim();
+        pendingLabel = '';
+
+        if(/^count$/i.test(label)){
+          totalsRow = { label: 'Count', byMonth, total: countVal };
+        } else {
+          categoryRows.push({ label: label || '(unlabeled)', byMonth, total: countVal });
+        }
+        pos = j;
+        continue;
+      } else {
+        // a stray short numeric run (e.g. a page number) — treat as label text and move on
+        pendingLabel += (pendingLabel ? ' ' : '') + run.join(' ');
+        pos = j;
+        continue;
+      }
+    } else {
+      pendingLabel += (pendingLabel ? ' ' : '') + tok;
+      pos++;
+    }
+  }
+
+  if(categoryRows.length === 0 && !totalsRow){
+    throw new Error("Could not find any data rows with numeric ticket counts in this PDF.");
+  }
+
+  // Determine monthly totals: prefer explicit "Count" row; otherwise sum category rows per month
+  let monthlyValues;
+  if(totalsRow){
+    monthlyValues = totalsRow.byMonth.map(v => v === null || isNaN(v) ? 0 : v);
+  } else {
+    monthlyValues = monthLabels.map((m, idx) => categoryRows.reduce((sum, r) => sum + (r.byMonth[idx] || 0), 0));
+  }
+
+  // Sort months chronologically
+  const order = monthLabels.map((label, idx) => ({
+    label,
+    value: monthlyValues[idx],
+    monthIdx: MONTHS.findIndex(m => label.toLowerCase().startsWith(m.toLowerCase()))
+  }));
+  order.sort((a,b) => a.monthIdx - b.monthIdx);
+
+  const categories = categoryRows
+    .map(r => ({
+      name: r.label,
+      total: r.total !== null && !isNaN(r.total) ? r.total : r.byMonth.reduce((s,v) => s + (v||0), 0)
+    }))
+    .filter(c => c.total > 0)
+    .sort((a,b) => b.total - a.total);
+
+  return {
+    labels: order.map(o => o.label),
+    values: order.map(o => o.value),
+    categories
+  };
+}
+
+function renderChart(data){
+  document.getElementById('chartArea').innerHTML = '<canvas id="liveCanvas"></canvas>';
+  const ctx = document.getElementById('liveCanvas').getContext('2d');
+  if(chartInstance) chartInstance.destroy();
+
+  const navy = '#0A2240';
+  const amber = '#D9A441';
+
+  const peakVal = Math.max(...data.values);
+  const peakIdx = data.values.indexOf(peakVal);
+
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.labels,
+      datasets: [{
+        label: 'Closed Tickets',
+        data: data.values,
+        borderColor: navy,
+        backgroundColor: 'rgba(10,34,64,0.07)',
+        borderWidth: 3,
+        pointBackgroundColor: data.values.map((v,i) => i === peakIdx ? amber : '#fff'),
+        pointBorderColor: data.values.map((v,i) => i === peakIdx ? amber : navy),
+        pointBorderWidth: 2,
+        pointRadius: data.values.map((v,i) => i === peakIdx ? 7 : 5),
+        pointHoverRadius: 8,
+        tension: 0.35,
+        fill: true
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      layout: { padding: { top: 36, right: 20, bottom: 0, left: 4 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: navy,
+          titleFont: { size: 12, weight: '600', family:'Inter' },
+          bodyFont: { size: 13, weight: '600', family:'Inter' },
+          padding: 10,
+          callbacks: { label: (c) => ` ${c.parsed.y.toLocaleString()} tickets closed` }
+        }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: '2026', color: '#1B1F26', font: { size: 12, weight: '600', family:'Inter' } },
+          grid: { display: false },
+          ticks: { color: '#1B1F26', font: { size: 12, weight: '500', family:'Inter' } }
+        },
+        y: {
+          title: { display: true, text: 'Tickets Closed', color: '#1B1F26', font: { size: 12, weight: '600', family:'Inter' } },
+          beginAtZero: true,
+          grid: { color: '#E4E8ED' },
+          ticks: { color: '#1B1F26', font: { size: 12, family:'Inter' } }
+        }
+      }
+    },
+    plugins: [
+      {
+        id: 'whiteBg',
+        beforeDraw: (chart) => {
+          const {ctx, width, height} = chart;
+          ctx.save();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0,0,width,height);
+          ctx.restore();
+        }
+      },
+      {
+        id: 'peakLabel',
+        afterDatasetsDraw: (chart) => {
+          const meta = chart.getDatasetMeta(0);
+          const point = meta.data[peakIdx];
+          if(!point) return;
+          const {ctx} = chart;
+          ctx.save();
+          ctx.font = "700 12px Inter, sans-serif";
+          ctx.fillStyle = "#B9842C";
+          ctx.textAlign = "center";
+          ctx.fillText(`Peak — ${peakVal.toLocaleString()}`, point.x, point.y - 16);
+          ctx.restore();
+        }
+      }
+    ]
+  });
+
+  document.getElementById('exportRow').style.display = 'flex';
+
+  const total = data.values.reduce((a,b)=>a+b,0);
+  const avg = Math.round(total / data.values.length);
+  const last = data.values[data.values.length-1];
+  const lastLabel = data.labels[data.labels.length-1];
+  const firstLabel = data.labels[0];
+
+  let trendValHtml = '<div class="v">—</div>';
+  if(data.values.length > 1){
+    const prev = data.values[data.values.length-2];
+    const delta = last - prev;
+    const pct = prev !== 0 ? Math.round((delta/prev)*100) : 0;
+    const arrow = delta >= 0 ? '▲' : '▼';
+    const cls = delta >= 0 ? 'up' : 'down';
+    trendValHtml = `<div class="v ${cls}">${arrow} ${Math.abs(pct)}%</div>`;
+  }
+
+  document.getElementById('kpiStrip').style.display = 'flex';
+  document.getElementById('kpiStrip').innerHTML = `
+    <div class="kpi"><div class="v">${total.toLocaleString()}</div><div class="l">Total Service Tickets</div></div>
+    <div class="kpi"><div class="v">${avg.toLocaleString()}</div><div class="l">Monthly Avg</div></div>
+    <div class="kpi"><div class="v">${peakVal.toLocaleString()}</div><div class="l">Peak — ${data.labels[peakIdx]}</div></div>
+    <div class="kpi">${trendValHtml}<div class="l">vs Prior Month</div></div>
+  `;
+
+  document.getElementById('headline').innerHTML = `<span class="accent">${total.toLocaleString()}</span> tickets closed`;
+  document.getElementById('periodLabel').textContent = `${firstLabel} – ${lastLabel} · ${lastLabel} closed ${last.toLocaleString()} tickets`;
+  document.getElementById('panelSub').textContent = `Tickets closed per month, ${firstLabel} through ${lastLabel}`;
+  document.getElementById('genTime').textContent = 'Generated ' + new Date().toLocaleString();
+}
+
+function renderCategoryPanel(categories){
+  const panel = document.getElementById('categoryPanel');
+  const list = document.getElementById('categoryList');
+  if(!categories || categories.length === 0){
+    panel.style.display = 'none';
+    return;
+  }
+  panel.style.display = 'block';
+  const grandTotal = categories.reduce((s,c) => s + c.total, 0);
+  const maxVal = Math.max(...categories.map(c => c.total));
+  const navy = '#0A2240';
+  const amber = '#D9A441';
+
+  list.innerHTML = categories.map((c, i) => {
+    const widthPct = Math.round((c.total / maxVal) * 100);
+    const sharePct = grandTotal > 0 ? Math.round((c.total / grandTotal) * 100) : 0;
+    const color = i === 0 ? amber : navy;
+    return `
+      <div class="cat-row">
+        <div class="cat-name" title="${c.name}">${c.name}</div>
+        <div class="cat-bar-track"><div class="cat-bar-fill" style="width:${widthPct}%; background:${color};"></div></div>
+        <div class="cat-value">${c.total.toLocaleString()}</div>
+        <div class="cat-pct">${sharePct}%</div>
+      </div>`;
+  }).join('');
+}
+
+function showStatus(msg, isErr){
+  const el = document.getElementById('status');
+  el.textContent = msg;
+  el.className = isErr ? 'err' : '';
+}
+
+document.getElementById('fileInput').addEventListener('change', function(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  document.getElementById('fileName').textContent = file.name;
+  showStatus('');
+
+  if(!librariesReady){
+    showStatus('Libraries are still loading — please wait a second and try again.', true);
+    return;
+  }
+
+  const reader = new FileReader();
+  const isPDF = /\.pdf$/i.test(file.name);
+
+  reader.onload = async function(ev){
+    try{
+      let data;
+      if(isPDF){
+        data = await parsePDF(ev.target.result);
+      } else {
+        const wb = XLSX.read(ev.target.result, {type:'array'});
+        data = parseSheet(wb);
+      }
+      if(data.labels.length === 0) throw new Error("No monthly numeric data found in the file.");
+      renderChart(data);
+      renderCategoryPanel(data.categories);
+      showStatus(`Report updated successfully — ${data.labels.length} month(s) loaded.`);
+    }catch(err){
+      showStatus('Could not read file: ' + err.message, true);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+document.getElementById('downloadBtn').addEventListener('click', function(){
+  if(!chartInstance) return;
+  const link = document.createElement('a');
+  link.download = 'ticket-closures-report-2026.png';
+  link.href = chartInstance.toBase64Image('image/png', 1.0);
+  link.click();
+});
+
+document.getElementById('copyBtn').addEventListener('click', async function(){
+  if(!chartInstance) return;
+  try{
+    const blob = await new Promise(resolve => chartInstance.canvas.toBlob(resolve, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+    showStatus('Chart copied to clipboard — paste directly into Outlook.');
+  }catch(err){
+    showStatus('Clipboard copy not supported in this browser — use Download instead.', true);
+  }
+});
+
+document.getElementById('pdfBtn').addEventListener('click', async function(){
+  if(!chartInstance) return;
+  if(typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined'){
+    showStatus('PDF export library failed to load. Check your internet connection and reload the page.', true);
+    return;
+  }
+  try{
+    showStatus('Generating PDF...');
+    const reportEl = document.getElementById('reportCard');
+    const canvas = await html2canvas(reportEl, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+    const imgData = canvas.toDataURL('image/png');
+
+    const { jsPDF } = window.jspdf;
+    const pxToMm = 0.2645833333;
+    const widthMm = canvas.width * pxToMm;
+    const heightMm = canvas.height * pxToMm;
+
+    const pdf = new jsPDF({
+      orientation: widthMm > heightMm ? 'landscape' : 'portrait',
+      unit: 'mm',
+      format: [widthMm, heightMm]
+    });
+    pdf.addImage(imgData, 'PNG', 0, 0, widthMm, heightMm);
+    pdf.save('ticket-closures-report-2026.pdf');
+    showStatus('PDF downloaded successfully.');
+  }catch(err){
+    showStatus('Could not generate PDF: ' + err.message, true);
+  }
+});
+</script>
+</body>
+</html>
